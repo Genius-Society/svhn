@@ -5,41 +5,42 @@ on:
     branches:
       - app
 
+  # 每天 00:00 UTC（北京时间 08:00）自动执行，如需改时间直接调整 cron
+  schedule:
+    - cron: "0 0 * * *"
+
   workflow_dispatch: # 允许手动触发
 
-permissions:
-  contents: read
-
 jobs:
-  job-on-push:
+  auto-sync:
     runs-on: ubuntu-latest
+    # keep-active 需要推送保活提交，因此整体授予写权限
+    permissions:
+      contents: write
+
     steps:
       # Step 0: 检出当前仓库代码
       - name: Checkout repository
         uses: actions/checkout@v5
-      # Step 1: 配置 Git
-      - name: Configure Git
-        run: |
-          git config --global user.name "${{ secrets.GIT_NAME }}"
-          git config --global user.email "${{ secrets.GIT_EMAIL }}"
-      # Step 2: 同步至 ModelScope
+
+      # Step 1: 仅在 push 时同步仓库文件到 ModelScope 创空间并深度重启
       - name: Sync Files to ModelScope
-        env:
-          MS_TOKEN: ${{ secrets.MS_TOKEN }}
-          GIT_TOKEN: ${{ secrets.GIT_TOKEN }}
-          BASE_URL: ${{ secrets.BASE_URL }}
-        run: |
-          git clone https://oauth2:$MS_TOKEN@www.modelscope.cn/studios/Genius-Society/svhn.git ../ms_repo
-          rm -rf ./.git* ./LICENSE ./README.md
-          cp -rf ../ms_repo/.git ./
-          if [ -n "$(git status --porcelain)" ]; then
-            echo "Files are different, committing changes..."
-            git add .
-            git commit -m "Auto sync at $(date '+%Y-%m-%d %H:%M:%S')"
-            git push
-            wget --header="Authorization: token $GIT_TOKEN" $BASE_URL/restart.py
-            pip install modelscope
-            python ./restart.py --token $MS_TOKEN
-          else
-            echo "Files are the same, no changes."
-          fi
+        if: github.event_name == 'push'
+        uses: worm-holes/sync-to-ms-action@main
+        with:
+          token: ${{ secrets.MS_TOKEN }}
+          repo: Genius-Society/svhn
+
+      # Step 2: 更新创空间 SDK（gradio 版本 / 基础镜像）到最新，有更新时深度重启
+      - name: Update ModelScope Studio SDK
+        uses: worm-holes/upd-ms-studio-sdk-action@main
+        with:
+          token: ${{ secrets.MS_TOKEN }}
+          studio_id: Genius-Society/svhn
+
+      # Step 3: 仅定时/手动触发时，仓库超过 58 天无提交则推送空提交（含 [skip ci]）防停用
+      - name: Keep repository active
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        uses: worm-holes/keep-gh-ci-active-action@main
+        with:
+          days: "58"
