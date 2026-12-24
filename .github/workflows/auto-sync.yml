@@ -3,7 +3,7 @@ name: auto-sync
 on:
   push:
     branches:
-      - app
+      - main
 
   # 每天 00:00 UTC（北京时间 08:00）自动执行，如需改时间直接调整 cron
   schedule:
@@ -42,5 +42,3 @@ jobs:
       - name: Keep repository active
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         uses: worm-holes/keep-gh-ci-active-action@main
-        with:
-          days: "58"
