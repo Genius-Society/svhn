@@ -7,7 +7,7 @@ on:
 
   # 每天 00:00 UTC（北京时间 08:00）自动执行，如需改时间直接调整 cron
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "0 13 * * *"
 
   workflow_dispatch: # 允许手动触发
 
